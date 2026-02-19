@@ -30,24 +30,26 @@ for (const ip of ips) {
             });
         }
     }
+    let isListed = false;
     const webhookData = [];
     for (const rbl of rbls) {
         const result = await lookup(ip.ip, rbl.domain, {includeTxt: true, servers: null});
-        if(result.listed != ip.listed) {
-            await pb.collection('ips').update(ip.id, {
-                listed: result.listed
-            });
-            if(result.listed && Bun.env.WEBHOOK_URL && !rbl.can_ignore) {
-                webhookData.push({rbl: rbl.name, reason: result.txt.join("\n")});
-            }
-        }
         if(result.listed) {
+            isListed = true
             await pb.collection('history').create({
                 ip: ip.id,
                 rbl: rbl.id,
                 reason: result.txt.join("\n")
             });
+            if(!ip.listed && Bun.env.WEBHOOK_URL && !rbl.can_ignore) {
+                webhookData.push({rbl: rbl.name, reason: result.txt.join("\n")});
+            }
         }
+    }
+    if(isListed != ip.listed) {
+        await pb.collection('ips').update(ip.id, {
+            listed: isListed
+        });
     }
     if(webhookData.length && Bun.env.WEBHOOK_URL) {
         await fetch(Bun.env.WEBHOOK_URL, {
